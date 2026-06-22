@@ -18,14 +18,28 @@ PASS_RIPPLE_DB = 1.0      # dB
 TRANSITION_WIDTH = 500.0  # Hz
 
 
-def compute_spectrum(sig, fs, n_fft=65536):
-    if sig.ndim > 1:
-        sig = sig.mean(axis=1)
-    sig = sig.astype(np.float64)
-    sig = sig / (np.max(np.abs(sig)) + 1e-12)
-    spectrum = np.abs(np.fft.rfft(sig, n=n_fft))
-    freqs = np.fft.rfftfreq(n_fft, 1 / fs)
-    return freqs, 20 * np.log10(spectrum + 1e-12)
+def compute_spectra(original, filtered, fs, nperseg=65536):
+    # Welch usa todo o audio e a janela Hann reduz o vazamento espectral.
+    def welch_spectrum(sig):
+        if sig.ndim > 1:
+            sig = sig.mean(axis=1)
+        freqs, power = signal.welch(
+            sig.astype(np.float64),
+            fs=fs,
+            window="hann",
+            nperseg=min(nperseg, len(sig)),
+            scaling="spectrum",
+        )
+        return freqs, power
+
+    freqs, original_power = welch_spectrum(original)
+    _, filtered_power = welch_spectrum(filtered)
+
+    # Uma referencia comum permite comparar diretamente antes e depois.
+    reference = np.max(original_power) + 1e-30
+    original_db = 10 * np.log10(original_power / reference + 1e-30)
+    filtered_db = 10 * np.log10(filtered_power / reference + 1e-30)
+    return freqs, original_db, filtered_db
 
 
 fs, data = wav.read(INPUT)
@@ -44,14 +58,16 @@ order, wn = signal.buttord(
     gstop=ATTEN_DB,
     fs=fs,
 )
+# SOS evita problemas numericos em filtros IIR de ordem elevada.
 sos = signal.butter(order, wn, btype="bandstop", output="sos", fs=fs)
 
-print(f"Ordem do filtro : {order}")
+print(f"Ordem do prototipo Butterworth: {order}")
 print(f"Faixa de rejeicao: {stop_low:.0f} - {stop_high:.0f} Hz")
 print(f"Largura de transicao: {TRANSITION_WIDTH:.0f} Hz")
 
 w, H = signal.sosfreqz(sos, worN=8192, fs=fs)
 H_db = 20 * np.log10(np.maximum(np.abs(H), 1e-12))
+# A filtragem para frente e para tras eleva a magnitude ao quadrado.
 H_db_eff = 2 * H_db
 stop_mask = (w >= stop_low) & (w <= stop_high)
 stop_atten = -np.max(H_db[stop_mask])
@@ -61,8 +77,7 @@ print(f"Atenuacao minima efetiva com sosfiltfilt: {stop_atten_eff:.1f} dB")
 
 filtered = signal.sosfiltfilt(sos, audio, axis=0)
 
-f_noise, S_noise = compute_spectrum(audio, fs)
-f_filtered, S_filtered = compute_spectrum(filtered, fs)
+freqs, S_noise, S_filtered = compute_spectra(audio, filtered, fs)
 
 fig, axes = plt.subplots(3, 1, figsize=(12, 12))
 fig.suptitle("Filtro IIR Butterworth Rejeita-Faixa - Resultados", fontsize=14, fontweight="bold")
@@ -82,23 +97,23 @@ ax.legend()
 ax.grid(True, alpha=0.4)
 
 ax = axes[1]
-ax.plot(f_noise, S_noise, color="steelblue", lw=0.8)
+ax.plot(freqs, S_noise, color="steelblue", lw=0.8)
 ax.axvline(NOISE_FREQ, color="red", ls="--", lw=1, label=f"Tom: {NOISE_FREQ:.0f} Hz")
 ax.set_xlim(0, nyq)
-ax.set_ylim(-100, 5)
+ax.set_ylim(-120, 5)
 ax.set_xlabel("Frequencia (Hz)")
-ax.set_ylabel("Magnitude (dB)")
+ax.set_ylabel("Magnitude relativa (dB)")
 ax.set_title("b) Espectro de Frequencia - Sinal com Ruido")
 ax.legend()
 ax.grid(True, alpha=0.4)
 
 ax = axes[2]
-ax.plot(f_filtered, S_filtered, color="seagreen", lw=0.8)
+ax.plot(freqs, S_filtered, color="seagreen", lw=0.8)
 ax.axvline(NOISE_FREQ, color="red", ls="--", lw=1, label=f"Tom removido: {NOISE_FREQ:.0f} Hz")
 ax.set_xlim(0, nyq)
-ax.set_ylim(-100, 5)
+ax.set_ylim(-120, 5)
 ax.set_xlabel("Frequencia (Hz)")
-ax.set_ylabel("Magnitude (dB)")
+ax.set_ylabel("Magnitude relativa (dB)")
 ax.set_title("c) Espectro de Frequencia - Sinal Filtrado")
 ax.legend()
 ax.grid(True, alpha=0.4)
