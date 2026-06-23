@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -7,11 +8,17 @@ import scipy.io.wavfile as wav
 
 
 BASE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = BASE_DIR.parent
+sys.path.insert(0, str(ROOT_DIR))
+
+from analise_fft import estimar_frequencia_ruido
+
+
 INPUT = BASE_DIR / "Sound_Ruido_01.wav"
 OUTPUT_WAV = BASE_DIR / "Sound_Filtrado.wav"
 OUTPUT_PNG = BASE_DIR / "filtro_fir_resultados.png"
 
-NOISE_FREQ = 7000.0       # Hz
+NOISE_FREQ = estimar_frequencia_ruido(INPUT)
 STOP_BW = 2000.0          # Hz, largura da faixa de rejeicao pedida
 ATTEN_DB = 50.0           # dB, atenuacao minima na rejeicao
 DESIGN_ATTEN_DB = 56.0    # dB, margem para garantir a especificacao
@@ -67,6 +74,7 @@ h = signal.firwin(
 )
 
 print(f"Ordem do filtro : {numtaps - 1}")
+print(f"Frequencia de ruido estimada pela FFT: {NOISE_FREQ:.2f} Hz")
 print(f"Faixa de rejeicao: {stop_low:.0f} - {stop_high:.0f} Hz")
 print(f"Largura de transicao: {TRANSITION_WIDTH:.0f} Hz")
 

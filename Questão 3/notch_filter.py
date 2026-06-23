@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -7,11 +8,17 @@ import scipy.io.wavfile as wav
 
 
 BASE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = BASE_DIR.parent
+sys.path.insert(0, str(ROOT_DIR))
+
+from analise_fft import estimar_frequencia_ruido
+
+
 INPUT = BASE_DIR / "Sound_Ruido_03.wav"
 OUTPUT_WAV = BASE_DIR / "Sound_Filtrado_Notch.wav"
 OUTPUT_PNG = BASE_DIR / "filtro_notch_resultados.png"
 
-NOISE_FREQ = 400.0   # Hz
+NOISE_FREQ = estimar_frequencia_ruido(INPUT)
 Q = 10.0             # fator de qualidade
 ZOOM_LOW = 200.0
 ZOOM_HIGH = 700.0
@@ -65,6 +72,7 @@ H_db_eff = 2 * 20 * np.log10(np.maximum(np.abs(H), 1e-12))
 
 bw_3db = NOISE_FREQ / Q
 print(f"Frequencia central    : {NOISE_FREQ:.0f} Hz")
+print(f"Frequencia estimada pela FFT: {NOISE_FREQ:.2f} Hz")
 print(f"Fator Q               : {Q:.1f}")
 print(f"Largura de banda -3 dB: {bw_3db:.1f} Hz")
 print("Atenuacao teorica no centro: idealmente infinita")
